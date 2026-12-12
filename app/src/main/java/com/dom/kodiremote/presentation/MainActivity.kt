@@ -28,6 +28,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
@@ -91,7 +92,7 @@ class MainActivity : ComponentActivity() {
         if (tileAction != null && !isLaunchedFromHistory) {
             lifecycleScope.launch {
                 try {
-                    val client = NetworkKodiClient()
+                    val client = NetworkKodiClient(this@MainActivity)
                     when (tileAction) {
                         TILE_ACTION_PLAY_PAUSE -> client.playPause()
                         TILE_ACTION_STOP -> client.stop()
@@ -136,7 +137,8 @@ fun ScaleToScreen(content: @Composable () -> Unit) {
 
 @Composable
 fun WearApp() {
-    val client = remember { NetworkKodiClient() }
+    val context = LocalContext.current
+    val client = remember { NetworkKodiClient(context) }
     val scope = rememberCoroutineScope()
 
     KodiRemoteTheme {

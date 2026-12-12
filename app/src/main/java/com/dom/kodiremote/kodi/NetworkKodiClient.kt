@@ -1,5 +1,6 @@
 package com.dom.kodiremote.kodi
 
+import android.content.Context
 import okhttp3.Credentials
 import okhttp3.OkHttpClient
 import retrofit2.Retrofit
@@ -7,6 +8,7 @@ import retrofit2.converter.gson.GsonConverterFactory
 import com.dom.kodiremote.BuildConfig
 
 class NetworkKodiClient(
+    private val context: Context,
     baseUrl: String = "http://${BuildConfig.KODI_HOST}:8080/"
 ) : KodiClient {
 
@@ -38,8 +40,11 @@ class NetworkKodiClient(
         service = retrofit.create(KodiService::class.java)
     }
 
+    private suspend fun execute(request: RpcRequest): RpcResponse =
+        WifiNetwork.use(context) { service.execute(request) }
+
     override suspend fun playPause() {
-        service.execute(
+        execute(
             RpcRequest(
                 method = "Player.PlayPause",
                 params = mapOf("playerid" to 1)
@@ -49,7 +54,7 @@ class NetworkKodiClient(
 
     override suspend fun previous() {
         // 1. Get the current position in the playlist
-        val response = service.execute(
+        val response = execute(
             RpcRequest(
                 method = "Player.GetProperties",
                 params = mapOf("playerid" to 1, "properties" to listOf("position", "speed"))
@@ -61,7 +66,7 @@ class NetworkKodiClient(
 
         // 2. Only attempt if we aren't at the very first video (index 0)
         if (currentPosition > 0) {
-            service.execute(
+            execute(
                 RpcRequest(
                     method = "Player.Open",
                     params = mapOf(
@@ -74,7 +79,7 @@ class NetworkKodiClient(
     }
 
     override suspend fun next() {
-        service.execute(
+        execute(
             RpcRequest(
                 method = "Player.GoTo",
                 params = mapOf("playerid" to 1, "to" to "next")
@@ -83,7 +88,7 @@ class NetworkKodiClient(
     }
 
     override suspend fun stop() {
-        service.execute(
+        execute(
             RpcRequest(
                 method = "Player.Stop",
                 params = mapOf("playerid" to 1)
@@ -113,7 +118,7 @@ class NetworkKodiClient(
 
         val playerId = 1
 
-        val response = service.execute(
+        val response = execute(
             RpcRequest(
                 method = "Player.GetProperties",
                 params = mapOf(
@@ -146,7 +151,7 @@ class NetworkKodiClient(
 
         // Kodi JSON-RPC accepts different "value" shapes across versions.
         // Try the more explicit nested form first; if it doesn't yield a result, fall back.
-        val seekResponseNested = service.execute(
+        val seekResponseNested = execute(
             RpcRequest(
                 method = "Player.Seek",
                 params = mapOf(
@@ -157,7 +162,7 @@ class NetworkKodiClient(
         )
 
         if (seekResponseNested.result == null) {
-            service.execute(
+            execute(
                 RpcRequest(
                     method = "Player.Seek",
                     params = mapOf(
@@ -171,7 +176,7 @@ class NetworkKodiClient(
 
     override suspend fun isPlaying(): Boolean {
         try {
-            val response = service.execute(
+            val response = execute(
                 RpcRequest(
                     method = "Player.GetProperties",
                     params = mapOf(
@@ -189,7 +194,7 @@ class NetworkKodiClient(
     }
 
     suspend fun ping() {
-        service.execute(
+        execute(
             RpcRequest(
                 method = "JSONRPC.Ping"
             )

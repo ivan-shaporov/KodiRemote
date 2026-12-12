@@ -27,6 +27,7 @@ import com.google.android.horologist.annotations.ExperimentalHorologistApi
 import com.google.android.horologist.tiles.SuspendingTileService
 import com.dom.kodiremote.presentation.MainActivity
 import com.dom.kodiremote.kodi.NetworkKodiClient
+import com.dom.kodiremote.kodi.WifiNetwork
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 
@@ -60,6 +61,7 @@ class MainTileService : SuspendingTileService() {
 
     override fun onTileEnterEvent(requestParams: EventBuilders.TileEnterEvent) {
         super.onTileEnterEvent(requestParams)
+        WifiNetwork.warmUp(this)
         // When the user swipes onto the tile, the system may initially show a cached timeline.
         // Request an update so tileRequest() runs and the play/pause icon reflects Kodi's
         // current player state.
@@ -77,7 +79,7 @@ class MainTileService : SuspendingTileService() {
     override suspend fun tileRequest(
         requestParams: RequestBuilders.TileRequest
     ): TileBuilders.Tile {
-        val client = NetworkKodiClient()
+        val client = NetworkKodiClient(this)
         val isOnline = isOnline()
         var error: String? = null
 

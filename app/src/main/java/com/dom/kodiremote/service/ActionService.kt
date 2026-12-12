@@ -26,7 +26,7 @@ class ActionService : Service() {
         if (tileAction != null) {
             scope.launch {
                 try {
-                    val client = NetworkKodiClient()
+                    val client = NetworkKodiClient(applicationContext)
                     when (tileAction) {
                         MainActivity.TILE_ACTION_PLAY_PAUSE -> client.playPause()
                         MainActivity.TILE_ACTION_STOP -> client.stop()
