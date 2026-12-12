@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.SystemClock
 import androidx.wear.protolayout.ColorBuilders.argb
 import androidx.wear.protolayout.ActionBuilders
+import androidx.wear.protolayout.DeviceParametersBuilders
 import androidx.wear.protolayout.DimensionBuilders
 import androidx.wear.protolayout.LayoutElementBuilders
 import androidx.wear.protolayout.ModifiersBuilders
@@ -15,7 +16,6 @@ import androidx.wear.protolayout.material.Button
 import androidx.wear.protolayout.material.ButtonDefaults
 import androidx.wear.protolayout.material.Text
 import androidx.wear.protolayout.material.Typography
-import androidx.wear.protolayout.material.layouts.MultiButtonLayout
 import androidx.wear.tiles.EventBuilders
 import androidx.wear.tiles.RequestBuilders
 import androidx.wear.tiles.TileService
@@ -110,7 +110,7 @@ class MainTileService : SuspendingTileService() {
         }
 
         val isPlaying = if (isOnline && error == null) client.isPlaying() else false
-        return tile(this, isPlaying, isOnline, error)
+        return tile(this, requestParams.deviceConfiguration, isPlaying, isOnline, error)
     }
 }
 
@@ -152,6 +152,7 @@ private fun resources(): ResourceBuilders.Resources {
 
 private fun tile(
     context: Context,
+    deviceParameters: DeviceParametersBuilders.DeviceParameters,
     isPlaying: Boolean,
     isOnline: Boolean,
     error: String? = null
@@ -169,7 +170,7 @@ private fun tile(
                 )
                 .setLayout(
                     LayoutElementBuilders.Layout.Builder()
-                        .setRoot(tileLayout(context, isPlaying, isOnline, error))
+                        .setRoot(tileLayout(context, deviceParameters, isPlaying, isOnline, error))
                         .build()
                 )
                 .build()
@@ -190,6 +191,7 @@ private fun tile(
 
 private fun tileLayout(
     context: Context,
+    deviceParameters: DeviceParametersBuilders.DeviceParameters,
     isPlaying: Boolean,
     isOnline: Boolean,
     error: String? = null
@@ -270,7 +272,42 @@ private fun tileLayout(
             .build()
     }
 
-    val controlButtonSize = ButtonDefaults.DEFAULT_SIZE.value * 0.81f
+    val screenSizeDp = minOf(deviceParameters.screenWidthDp, deviceParameters.screenHeightDp)
+    val scale = if (screenSizeDp > 0) screenSizeDp / MainActivity.DESIGN_SCREEN_SIZE_DP else 1f
+    val controlButtonSize = MainActivity.CONTROL_BUTTON_SIZE_DP * scale
+    val rowGapDp = MainActivity.BUTTON_ROW_GAP_DP * scale
+
+    // Equivalent of Button.setTextContent() (Title2 typography), but with the font scaled too.
+    fun seekLabel(text: String): LayoutElementBuilders.LayoutElement {
+        return LayoutElementBuilders.Text.Builder()
+            .setText(text)
+            .setMaxLines(1)
+            .setFontStyle(
+                LayoutElementBuilders.FontStyle.Builder()
+                    .setSize(DimensionBuilders.sp(20f * scale))
+                    .setWeight(LayoutElementBuilders.FONT_WEIGHT_MEDIUM)
+                    .setVariant(LayoutElementBuilders.FONT_VARIANT_TITLE)
+                    .setLetterSpacing(DimensionBuilders.em(0.01f))
+                    .setColor(ButtonDefaults.SECONDARY_COLORS.contentColor)
+                    .build()
+            )
+            .build()
+    }
+
+    fun buttonPair(
+        first: LayoutElementBuilders.LayoutElement,
+        second: LayoutElementBuilders.LayoutElement
+    ): LayoutElementBuilders.LayoutElement {
+        return LayoutElementBuilders.Row.Builder()
+            .addContent(first)
+            .addContent(
+                LayoutElementBuilders.Spacer.Builder()
+                    .setWidth(DimensionBuilders.dp(MainActivity.BUTTON_PAIR_GAP_DP * scale))
+                    .build()
+            )
+            .addContent(second)
+            .build()
+    }
 
     val playPauseButton = Button.Builder(context, clickableFor(MainActivity.TILE_ACTION_PLAY_PAUSE))
         .setSize(controlButtonSize)
@@ -302,36 +339,33 @@ private fun tileLayout(
 
     val seekBackLargeButton = Button.Builder(context, clickableFor(MainActivity.TILE_ACTION_SEEK_BACK_LARGE))
         .setSize(controlButtonSize)
-        .setTextContent("-${MainActivity.SEEK_OFFSET_LARGE_SECONDS}")
+        .setCustomContent(seekLabel("-${MainActivity.SEEK_OFFSET_LARGE_SECONDS}"))
         .setContentDescription("Back 30 seconds")
         .setButtonColors(ButtonDefaults.SECONDARY_COLORS)
         .build()
 
     val seekBackSmallButton = Button.Builder(context, clickableFor(MainActivity.TILE_ACTION_SEEK_BACK_SMALL))
         .setSize(controlButtonSize)
-        .setTextContent("-${MainActivity.SEEK_OFFSET_SMALL_SECONDS}")
+        .setCustomContent(seekLabel("-${MainActivity.SEEK_OFFSET_SMALL_SECONDS}"))
         .setContentDescription("Back 10 seconds")
         .setButtonColors(ButtonDefaults.SECONDARY_COLORS)
         .build()
 
     val seekForwardSmallButton = Button.Builder(context, clickableFor(MainActivity.TILE_ACTION_SEEK_FORWARD_SMALL))
         .setSize(controlButtonSize)
-        .setTextContent("+${MainActivity.SEEK_OFFSET_SMALL_SECONDS}")
+        .setCustomContent(seekLabel("+${MainActivity.SEEK_OFFSET_SMALL_SECONDS}"))
         .setContentDescription("Forward 10 seconds")
         .setButtonColors(ButtonDefaults.SECONDARY_COLORS)
         .build()
 
     val seekForwardLargeButton = Button.Builder(context, clickableFor(MainActivity.TILE_ACTION_SEEK_FORWARD_LARGE))
         .setSize(controlButtonSize)
-        .setTextContent("+${MainActivity.SEEK_OFFSET_LARGE_SECONDS}")
+        .setCustomContent(seekLabel("+${MainActivity.SEEK_OFFSET_LARGE_SECONDS}"))
         .setContentDescription("Forward 30 seconds")
         .setButtonColors(ButtonDefaults.SECONDARY_COLORS)
         .build()
 
-    val topButtons = MultiButtonLayout.Builder()
-        .addButtonContent(playPauseButton)
-        .addButtonContent(stopButton)
-        .build()
+    val topButtons = buttonPair(playPauseButton, stopButton)
 
     val seekButtons = LayoutElementBuilders.Row.Builder()
         .addContent(seekBackLargeButton)
@@ -355,43 +389,36 @@ private fun tileLayout(
         .addContent(seekForwardLargeButton)
         .build()
 
-    val bottomButtons = MultiButtonLayout.Builder()
-        .addButtonContent(previousButton)
-        .addButtonContent(nextButton)
-        .build()
+    val bottomButtons = buttonPair(previousButton, nextButton)
 
-    // On round screens, the usable width is much larger near the center.
-    // Shifting content down helps keep the 4 seek buttons on one line.
-    val contentTopOffsetDp = controlButtonSize * 0.4f
-
-    val content = LayoutElementBuilders.Column.Builder()
-        .setWidth(DimensionBuilders.expand())
+    val rows = LayoutElementBuilders.Column.Builder()
         .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
-        .addContent(
-            LayoutElementBuilders.Spacer.Builder()
-                .setHeight(DimensionBuilders.dp(contentTopOffsetDp))
-                .build()
-        )
         .addContent(topButtons)
         .addContent(
             LayoutElementBuilders.Spacer.Builder()
-                .setHeight(DimensionBuilders.dp(2f))
+                .setHeight(DimensionBuilders.dp(rowGapDp))
                 .build()
         )
         .addContent(seekButtons)
         .addContent(
             LayoutElementBuilders.Spacer.Builder()
-                .setHeight(DimensionBuilders.dp(2f))
+                .setHeight(DimensionBuilders.dp(rowGapDp))
                 .build()
         )
         .addContent(bottomButtons)
         .build()
 
-    return content
+    return LayoutElementBuilders.Box.Builder()
+        .setWidth(DimensionBuilders.expand())
+        .setHeight(DimensionBuilders.expand())
+        .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
+        .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
+        .addContent(rows)
+        .build()
 }
 
 @Preview(device = WearDevices.SMALL_ROUND)
 @Preview(device = WearDevices.LARGE_ROUND)
 fun tilePreview(context: Context) = TilePreviewData({ resources() }) {
-    tile(context, false, true)
+    tile(context, it.deviceConfiguration, false, true)
 }

@@ -5,15 +5,13 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -21,6 +19,7 @@ import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,7 +28,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
@@ -65,6 +66,16 @@ class MainActivity : ComponentActivity() {
         const val TILE_ACTION_SEEK_BACK_LARGE = "seek_back_large"
         const val TILE_ACTION_SEEK_FORWARD_SMALL = "seek_forward_small"
         const val TILE_ACTION_SEEK_FORWARD_LARGE = "seek_forward_large"
+
+        // Screen size (dp) the control layouts were designed for; they are scaled from it to
+        // fill the actual screen, so system display density/size changes don't shrink them.
+        const val DESIGN_SCREEN_SIZE_DP = 192f
+
+        // Control layout geometry (dp on a DESIGN_SCREEN_SIZE_DP screen), shared by the app and tile.
+        const val CONTROL_BUTTON_SIZE_DP = 42.12f
+        const val BUTTON_PAIR_GAP_DP = 24f
+        // Spreads the three rows vertically while keeping the top/bottom pairs ~6dp from the edge.
+        const val BUTTON_ROW_GAP_DP = 18f
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -104,8 +115,22 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            WearApp()
+            ScaleToScreen {
+                WearApp()
+            }
         }
+    }
+}
+
+@Composable
+fun ScaleToScreen(content: @Composable () -> Unit) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val density = LocalDensity.current
+        val scale = minOf(maxWidth, maxHeight).value / MainActivity.DESIGN_SCREEN_SIZE_DP
+        CompositionLocalProvider(
+            LocalDensity provides Density(density.density * scale, density.fontScale),
+            content = content,
+        )
     }
 }
 
@@ -129,23 +154,20 @@ fun WearApp() {
             refreshIsPlaying()
         }
 
-        val controlButtonSize = 42.12.dp
-        val contentTopOffsetDp = 16.85.dp
+        val controlButtonSize = MainActivity.CONTROL_BUTTON_SIZE_DP.dp
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colors.background),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
+            verticalArrangement = Arrangement.spacedBy(MainActivity.BUTTON_ROW_GAP_DP.dp, Alignment.CenterVertically),
         ) {
-            Spacer(modifier = Modifier.height(contentTopOffsetDp))
-
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp),
-                horizontalArrangement = Arrangement.Center,
+                horizontalArrangement = Arrangement.spacedBy(MainActivity.BUTTON_PAIR_GAP_DP.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                         Button(
@@ -167,8 +189,6 @@ fun WearApp() {
                             )
                         }
 
-                        Spacer(modifier = Modifier.width(2.dp))
-
                         Button(
                             modifier = Modifier.size(controlButtonSize),
                             colors = ButtonDefaults.secondaryButtonColors(),
@@ -187,8 +207,6 @@ fun WearApp() {
                             Icon(imageVector = Icons.Default.Stop, contentDescription = "Stop")
                         }
             }
-
-            Spacer(modifier = Modifier.height(2.dp))
 
             Row(
                 modifier = Modifier
@@ -266,10 +284,8 @@ fun WearApp() {
                         }
             }
 
-            Spacer(modifier = Modifier.height(2.dp))
-
             Row(
-                horizontalArrangement = Arrangement.Center,
+                horizontalArrangement = Arrangement.spacedBy(MainActivity.BUTTON_PAIR_GAP_DP.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Button(
@@ -287,8 +303,6 @@ fun WearApp() {
                 ) {
                     Icon(imageVector = Icons.Default.SkipPrevious, contentDescription = "Previous")
                 }
-
-                Spacer(modifier = Modifier.width(4.dp))
 
                 Button(
                     modifier = Modifier.size(controlButtonSize),
@@ -313,5 +327,7 @@ fun WearApp() {
 @Preview(device = WearDevices.SMALL_ROUND, showSystemUi = true)
 @Composable
 fun DefaultPreview() {
-    WearApp()
+    ScaleToScreen {
+        WearApp()
+    }
 }
